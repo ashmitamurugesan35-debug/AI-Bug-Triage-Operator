@@ -1,0 +1,6 @@
+.DS_Store
+Thumbs.db
+.idea/  .vscode/
+*.swp  *.swo  *~
+node_modules/   dist/
+workspace-cache/  *tar.gz  *.zip

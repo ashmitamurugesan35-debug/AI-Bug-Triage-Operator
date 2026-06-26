@@ -1,0 +1,1372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Triage — AI Bug Triage & Release Operator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+  <script>
+    window.__PAGE_META__ = { app: "triage-dashboard", version: "1.0.0", builtAt: "2026-06-25" };
+    if (window.location.search.includes("theme=dark")) document.documentElement.setAttribute("data-theme", "dark");
+  </script>
+  <style>
+    /* ──────────────────────────────────────────────────────────────────
+       Design tokens — Linear / Height / Stripe Sashboard lineage
+       Tokens before components. Three surfaces, two borders, four text
+       levels, one accent + hover, one color per status.
+       ────────────────────────────────────────────────────────────────── */
+    :root {
+      color-scheme: light;
+      --bg:           #f7f8fa;
+      --surface:      #ffffff;
+      --surface-2:    #fafbfc;
+      --ink:          #0f1419;
+      --ink-2:        #2e3640;
+      --muted:        #5b6573;
+      --muted-2:      #8b95a3;
+      --line:         #e6e9ee;
+      --line-2:       #dde2e8;
+      --accent:       #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft:  #eef2ff;
+      --good:         #059669;
+      --good-soft:    #ecfdf5;
+      --warn:         #d97706;
+      --warn-soft:    #fef3c7;
+      --bad:          #dc2626;
+      --bad-soft:     #fee2e2;
+      --info:         #2563eb;
+      --info-soft:    #dbeafe;
+      --slate:        #64748b;
+      --slate-soft:   #f1f5f9;
+      --gold-soft:    #fdf6e3;
+      --gold:         #b07d1c;
+      --shadow-pop:   0 1px 2px rgba(15,20,25,.04), 0 8px 24px rgba(15,20,25,.06);
+      --shadow-row:   inset 3px 0 0 0 transparent;
+      --radius:       8px;
+      --radius-lg:    12px;
+      --font-ui:      "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg:           #0c0e12;
+      --surface:      #131720;
+      --surface-2:    #161b25;
+      --ink:          #e7ebf2;
+      --ink-2:        #c4cad3;
+      --muted:        #8d96a4;
+      --muted-2:      #6c7585;
+      --line:         #21272f;
+      --line-2:       #2a3140;
+      --accent:       #818cf8;
+      --accent-hover: #a5b4fc;
+      --accent-soft:  #1e1f3a;
+      --good:         #34d399;
+      --good-soft:    #102b22;
+      --warn:         #fbbf24;
+      --warn-soft:    #2a200a;
+      --bad:          #f87171;
+      --bad-soft:     #2c1414;
+      --info:         #60a5fa;
+      --info-soft:    #11233f;
+      --slate:        #94a3b8;
+      --slate-soft:   #1d2330;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv11", "ss01", "ss03";
+    }
+    button { font-family: inherit; color: inherit; cursor: pointer; }
+
+    /* ── App shell ────────────────────────────────────────────────── */
+    .app {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+    }
+    .topbar {
+      display: flex; align-items: center; gap: 16px;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      height: 52px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 26px; height: 26px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, var(--accent), #14b8a6);
+      display: grid; place-items: center;
+      color: #fff; font-weight: 700; font-size: 13px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+    }
+    .brand-name { font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+    .brand-sep { color: var(--muted-2); margin: 0 2px; }
+    .brand-sub { color: var(--muted); font-size: 13px; font-weight: 500; }
+    .topbar-spacer { flex: 1; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      width: 32px; height: 32px;
+      display: grid; place-items: center;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      transition: background .12s ease, color .12s ease, border-color .12s ease;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--ink-2); }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--good-soft);
+      color: var(--good);
+      font-size: 12px; font-weight: 600;
+      border: 1px solid color-mix(in srgb, var(--good) 22%, transparent);
+    }
+    .live-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); animation: pulse 2.4s infinite; }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 45%, transparent); }
+      70%  { box-shadow: 0 0 0 6px color-mix(in srgb, var(--good) 0%, transparent); }
+      100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 0%, transparent); }
+    }
+
+    /* ── Header band ─────────────────────────────────────────────── */
+    .header-band {
+      padding: 28px 24px 18px;
+      max-width: 1480px; margin: 0 auto; width: 100%;
+    }
+    .page-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      font-size: 22px; font-weight: 600; letter-spacing: -.018em; margin: 0;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .page-title .tag {
+      display: inline-block; font-family: var(--font-mono); font-size: 11px;
+      padding: 2px 7px; border-radius: 4px;
+      background: var(--slate-soft); color: var(--slate);
+      letter-spacing: .04em;
+    }
+    .page-meta { color: var(--muted); font-size: 13px; margin-top: 4px; max-width: 60ch; }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+    @media (max-width: 1100px) { .stat-strip { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px)  { .stat-strip { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .12s ease;
+    }
+    .stat:hover { border-color: var(--line-2); }
+    .stat .l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+    .stat .v { font-family: var(--font-mono); font-size: 24px; font-weight: 600; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .stat .sub { font-size: 12px; color: var(--muted); }
+    .stat .v .delta { font-size: 11px; color: var(--muted); margin-left: 6px; font-weight: 500; font-family: var(--font-ui); }
+
+    /* ── Toolbar ──────────────────────────────────────────────────── */
+    .toolbar {
+      padding: 4px 24px 14px;
+      max-width: 1480px; margin: 0 auto; width: 100%;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .search {
+      position: relative; flex: 1; min-width: 240px; max-width: 460px;
+    }
+    .search input {
+      width: 100%;
+      padding: 8px 12px 8px 34px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      font: inherit; font-size: 13px;
+      color: var(--ink);
+      transition: border-color .12s ease, box-shadow .12s ease;
+    }
+    .search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+    .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .filter-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px; font-weight: 500;
+      transition: all .12s ease;
+    }
+    .chip:hover { color: var(--ink-2); border-color: var(--line-2); }
+    .chip.is-active { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+    .chip .n { font-family: var(--font-mono); font-size: 11px; opacity: .8; }
+    .kbd {
+      font-family: var(--font-mono); font-size: 11px;
+      padding: 2px 5px; border-radius: 4px;
+      border: 1px solid var(--line); background: var(--surface-2);
+      color: var(--muted-2);
+    }
+    .toolbar-spacer { flex: 1; }
+    .toolbar-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .toolbar-meta strong { color: var(--ink-2); font-weight: 600; }
+
+    /* ── Main + table ───────────────────────────────────────────── */
+    main {
+      padding: 0 24px 56px;
+      max-width: 1480px; margin: 0 auto; width: 100%;
+    }
+    .surface {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    table.feedback {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+    }
+    table.feedback thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: var(--surface-2);
+      text-align: left;
+      font-weight: 600;
+      font-size: 11px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      user-select: none;
+      white-space: nowrap;
+    }
+    table.feedback thead th.sortable { cursor: pointer; }
+    table.feedback thead th.sortable:hover { color: var(--ink-2); }
+    table.feedback thead th .arr {
+      display: inline-block; margin-left: 4px;
+      font-family: var(--font-mono);
+      color: var(--muted-2);
+      width: 8px;
+    }
+    table.feedback thead th.sorted .arr { color: var(--accent); }
+
+    table.feedback tbody td {
+      padding: 0;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+    table.feedback tbody tr.row {
+      background: var(--surface);
+      transition: background .1s ease;
+      box-shadow: var(--shadow-row);
+    }
+    table.feedback tbody tr.row:hover { background: var(--surface-2); }
+    table.feedback tbody tr.row:hover .cell-actions .arrow { transform: translateX(2px); }
+    table.feedback tbody tr.row.is-selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 0 var(--accent); }
+    table.feedback tbody tr.row.is-selected:hover { background: var(--accent-soft); }
+    table.feedback tbody tr.row.is-busy { opacity: .55; pointer-events: none; }
+
+    .cell { padding: 12px 14px; }
+    .cell-id   { width: 110px; }
+    .cell-src  { width: 170px; }
+    .cell-cat  { width: 150px; }
+    .cell-prio { width: 110px; }
+    .cell-stat { width: 140px; }
+    .cell-time { width: 110px; }
+    .cell-actions { width: 110px; text-align: right; }
+
+    .mono { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+    /* Source pill */
+    .src {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 3px 9px 3px 6px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font-size: 12px; font-weight: 500;
+      color: var(--ink-2);
+      max-width: 100%;
+    }
+    .src svg { width: 13px; height: 13px; flex: none; }
+    .src .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Category chip */
+    .cat {
+      display: inline-block;
+      font-size: 12px; font-weight: 500;
+      color: var(--ink-2);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+    .cat-Bug              { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 20%, transparent); }
+    .cat-Security         { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+    .cat-Performance      { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 22%, transparent); }
+    .cat-Feature_Request{ background: var(--info-soft); color: var(--info); border-color: color-mix(in srgb, var(--info) 22%, transparent); }
+    .cat-Integration      { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+    /* Priority */
+    .prio {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .prio .pdot { width: 6px; height: 6px; border-radius: 50%; }
+    .prio-High   { background: var(--bad-soft);  color: var(--bad);  }
+    .prio-High   .pdot { background: var(--bad); }
+    .prio-Medium { background: var(--warn-soft); color: var(--warn); }
+    .prio-Medium .pdot { background: var(--warn); }
+    .prio-Low    { background: var(--slate-soft); color: var(--slate); }
+    .prio-Low    .pdot { background: var(--slate); }
+
+    /* Status */
+    .status {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 500;
+      color: var(--muted);
+    }
+    .status .sdot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
+    .status-approved         .sdot { background: var(--good); }
+    .status-approved                   { color: var(--good); }
+    .status-needs_revision   .sdot { background: var(--warn); }
+    .status-needs_revision             { color: var(--warn); }
+    .status-rejected         .sdot { background: var(--bad); }
+    .status-rejected                   { color: var(--bad); }
+
+    /* Summary */
+    .summary {
+      color: var(--ink-2);
+      font-size: 13px;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      max-width: 56ch;
+    }
+
+    /* Actions */
+    .approve-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px;
+      font-size: 12px; font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--good);
+      color: var(--good);
+      border-radius: 6px;
+      transition: background .12s ease, color .12s ease, transform .12s ease;
+    }
+    .approve-btn:hover { background: var(--good); color: #fff; }
+    .approve-btn:active { transform: translateY(1px); }
+    .approve-btn.is-approved {
+      background: var(--good-soft); color: var(--good);
+      border-color: transparent;
+    }
+    .approve-btn.is-approved svg { display: none; }
+    .approve-btn .arrow {
+      display: inline-block; transition: transform .15s ease;
+      color: var(--muted); margin-right: -2px;
+    }
+    .arrow-btn {
+      display: inline-grid; place-items: center;
+      width: 26px; height: 26px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted-2);
+      margin-left: 4px;
+      transition: all .12s ease;
+    }
+    .arrow-btn:hover { color: var(--ink); border-color: var(--line); background: var(--surface); }
+
+    /* ── Detail drawer ─────────────────────────────────────────── */
+    .drawer-host {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+    .drawer-host.is-open { pointer-events: auto; }
+    .drawer-scrim {
+      position: absolute; inset: 0;
+      background: rgba(15, 20, 25, .36);
+      opacity: 0; transition: opacity .15s ease;
+    }
+    .drawer-host.is-open .drawer-scrim { opacity: 1; }
+    .drawer {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: min(540px, 92vw);
+      background: var(--surface);
+      border-left: 1px solid var(--line);
+      transform: translateX(100%);
+      transition: transform .2s cubic-bezier(.2,.7,.2,1);
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      box-shadow: -16px 0 40px rgba(15,20,25,.08);
+    }
+    .drawer-host.is-open .drawer { transform: translateX(0); }
+    .drawer-header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .drawer-header .id-pill {
+      font-family: var(--font-mono); font-size: 11px;
+      padding: 2px 6px;
+      border: 1px solid var(--line); border-radius: 4px;
+      color: var(--muted);
+    }
+    .drawer-header .title { font-size: 14px; font-weight: 600; color: var(--ink); }
+    .drawer-header .close {
+      margin-left: auto;
+      width: 28px; height: 28px; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--surface);
+      display: grid; place-items: center; color: var(--muted);
+    }
+    .drawer-header .close:hover { background: var(--surface-2); color: var(--ink); }
+    .drawer-meta {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-2);
+    }
+    .drawer-body {
+      padding: 18px;
+      overflow: auto;
+    }
+    .drawer-section { margin-bottom: 16px; }
+    .drawer-section .h {
+      font-size: 11px; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .feedback-block {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      font-size: 13px; line-height: 1.55; color: var(--ink-2);
+      white-space: pre-wrap;
+    }
+    .draft-reply {
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+      border-radius: var(--radius);
+      padding: 14px;
+      color: var(--ink);
+      font-size: 13px; line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .draft-reply .label {
+      display: inline-block; font-size: 11px; font-weight: 600;
+      letter-spacing: .04em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 6px;
+    }
+    .draft-reply.editing { background: var(--surface-2); border-color: var(--accent); }
+    .draft-reply textarea {
+      width: 100%; min-height: 150px;
+      background: transparent; border: 0; outline: 0;
+      resize: vertical;
+      font: inherit; color: var(--ink);
+      padding: 0;
+      line-height: 1.55;
+    }
+    .drawer-footer {
+      display: flex; align-items: center; gap: 8px;
+      padding: 14px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      font-size: 13px; font-weight: 600;
+      transition: background .12s ease, color .12s ease, border-color .12s ease;
+    }
+    .btn-primary {
+      background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-primary:disabled { background: var(--muted-2); border-color: var(--muted-2); cursor: not-allowed; }
+    .btn-ghost {
+      background: var(--surface); color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .btn-ghost:hover { background: var(--surface-2); }
+    .btn-danger {
+      background: var(--surface); color: var(--bad);
+      border: 1px solid color-mix(in srgb, var(--bad) 25%, transparent);
+    }
+    .btn-danger:hover { background: var(--bad-soft); }
+    .footer-spacer { flex: 1; }
+    .footer-meta { font-size: 12px; color: var(--muted); }
+
+    /* Empty + loading */
+    .empty {
+      padding: 56px 24px;
+      display: grid; place-items: center;
+      text-align: center;
+      color: var(--muted);
+    }
+    .empty .icon {
+      width: 48px; height: 48px; border-radius: 12px;
+      background: var(--surface-2); border: 1px solid var(--line);
+      display: grid; place-items: center;
+      color: var(--muted);
+      margin: 0 auto 14px;
+    }
+    .empty h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+    .empty p  { margin: 0; font-size: 13px; max-width: 36ch; }
+    .skeleton-row td {
+      padding: 14px;
+    }
+    .sk {
+      height: 12px; border-radius: 4px;
+      background: linear-gradient(90deg, var(--surface-2), color-mix(in srgb, var(--line) 60%, var(--surface-2)), var(--surface-2));
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      width: 100%;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Toast */
+    .toast-host {
+      position: fixed; bottom: 20px; right: 20px;
+      display: flex; flex-direction: column; gap: 8px;
+      z-index: 60;
+    }
+    .toast {
+      background: var(--ink); color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px; font-weight: 500;
+      box-shadow: var(--shadow-pop);
+      display: flex; align-items: center; gap: 10px;
+      animation: toastIn .18s ease;
+      max-width: 380px;
+    }
+    .toast .check {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--good); display: grid; place-items: center;
+      flex: none;
+    }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } }
+
+    /* Focus */
+    :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
+
+    /* Hide columns on small screens */
+    @media (max-width: 900px) {
+      .cell-id, thead th:nth-child(2)   { display: none; }
+    }
+    @media (max-width: 720px) {
+      .cell-time, thead th:nth-child(7) { display: none; }
+      .cell-cat, thead th:nth-child(4)  { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ───── Top bar ───── -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">L</div>
+        <div class="brand-name">Lemma</div>
+        <span class="brand-sep">/</span>
+        <div class="brand-sub">AI Bug Triage &amp; Release Operator</div>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-actions">
+        <div class="live-pill" id="livePill" hidden>
+          <span class="dot"></span>
+          <span>Live</span>
+        </div>
+        <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ───── Header band ───── -->
+    <section class="header-band">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">
+            Triage queue
+            <span class="tag">v2 · grouped by incoming traffic</span>
+          </h1>
+          <p class="page-meta">
+            <span id="userEmail">Signed in</span>
+            <span> · </span>
+            <span>Auto-classified, drafted, and routed by <strong>triage_bot</strong>. Review and approve to send.</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="stat-strip" id="statStrip">
+        <!-- stat tiles injected -->
+      </div>
+    </section>
+
+    <!-- ───── Toolbar ───── -->
+    <section class="toolbar">
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input id="searchInput" type="text" placeholder="Search summaries, sources, replies…" aria-label="Search" />
+      </div>
+      <div class="filter-chips" id="priorityChips">
+        <button class="chip is-active" data-priority="all">All <span class="n" id="pcAll">–</span></button>
+        <button class="chip" data-priority="High">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--bad);display:inline-block;"></span>
+          High <span class="n" id="pcHigh">–</span>
+        </button>
+        <button class="chip" data-priority="Medium">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--warn);display:inline-block;"></span>
+          Medium <span class="n" id="pcMed">–</span>
+        </button>
+        <button class="chip" data-priority="Low">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--slate);display:inline-block;"></span>
+          Low <span class="n" id="pcLow">–</span>
+        </button>
+      </div>
+      <div class="filter-chips" id="statusChips">
+        <button class="chip is-active" data-status="all">All statuses</button>
+        <button class="chip" data-status="pending_approval">Pending</button>
+        <button class="chip" data-status="approved">Approved</button>
+        <button class="chip" data-status="needs_revision">Needs revision</button>
+      </div>
+      <div class="toolbar-spacer"></div>
+      <div class="toolbar-meta" id="resultCount"><strong>–</strong> items · sorted by newest</div>
+    </section>
+
+    <!-- ───── Main ───── -->
+    <main>
+      <div class="surface">
+        <table class="feedback" id="table">
+          <thead>
+            <tr>
+              <th></th>
+              <th class="cell-id sortable" data-sort="id">ID <span class="arr">↕</span></th>
+              <th>Source</th>
+              <th>Category</th>
+              <th>Priority</th>
+              <th>Summary</th>
+              <th>Status</th>
+              <th class="cell-time sortable sorted" data-sort="created_at">Created <span class="arr">↓</span></th>
+              <th style="text-align:right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div id="empty" class="empty" hidden>
+          <div class="icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 13h6"/><path d="M9 17h6"/></svg>
+          </div>
+          <h3>No feedback matches your filters</h3>
+          <p>Try clearing the search or selecting a different priority bucket.</p>
+        </div>
+        <div id="skeleton" hidden>
+          <table class="feedback"><tbody id="skTbody"></tbody></table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ───── Drawer ───── -->
+  <div class="drawer-host" id="drawerHost">
+    <div class="drawer-scrim" id="drawerScrim"></div>
+    <aside class="drawer" id="drawer" role="dialog" aria-label="Feedback detail">
+      <div class="drawer-header">
+        <span class="id-pill" id="drId">—</span>
+        <span class="title" id="drTitle">Feedback</span>
+        <button class="close" id="drClose" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="drawer-meta" id="drMeta"></div>
+      <div class="drawer-body" id="drBody"></div>
+      <div class="drawer-footer">
+        <button class="btn btn-danger" id="drReject">Reject</button>
+        <button class="btn btn-ghost" id="drEdit">Edit reply</button>
+        <div class="footer-spacer"></div>
+        <span class="footer-meta" id="drFooterMeta"></span>
+        <button class="btn btn-primary" id="drApprove">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Approve &amp; send
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast-host" id="toastHost"></div>
+
+  
+  <!-- ──── DEMO BOOTSTRAP (only when ?demo=1) ──── -->
+  <script>
+  (function () {
+    if (!window.location.search.includes("demo=1")) return;
+    // Mocked config + SDK + seed data so the UI can render without auth.
+    var SAMPLE = [
+      {id:"c5e9a001-1111-4111-8111-aaaaaaaaaaaa", source:"GitHub Issues", category:"Bug", priority:"High",
+       summary:"Safari 17 — sign-in button on agent chat is unresponsive; no console errors.",
+       draft_reply:"Thanks for the detailed repro. We have reproduced this on Safari 17.2 — it is a CSP issue with our auth script (sha256 mismatch on the inline handler). Tracking as v2.4.1 hotfix; will release today. Will update this thread when shipped.",
+       status:"pending_approval", original_feedback:"Login button on the agent chat screen does nothing on Safari 17. Tried multiple browsers, only Safari is broken. Repro: click Sign in, page just sits there. Console shows no errors.", created_at: new Date(Date.now()-1000*60*12).toISOString()},
+      {id:"c5e9a002-2222-4222-8222-bbbbbbbbbbbb", source:"Discord", category:"Feature Request", priority:"Medium",
+       summary:"Add favorites + Cmd+K palette to the model picker on the agent screen.",
+       draft_reply:"Great call — favorites + a Cmd+K command palette are both on the Q3 roadmap. Favorites is targeted for v2.5 (mid-September); the command palette is unscoped but we will fold it into the same release if we can. Will follow up once we lock the spec.",
+       status:"pending_approval", original_feedback:"Love the new models dropdown but can we add a 'favorites' section? I keep scrolling through 30+ models every time. Would also help if keyboard shortcut Cmd+K opened it.", created_at: new Date(Date.now()-1000*60*60*2).toISOString()},
+      {id:"c5e9a003-3333-4333-8333-cccccccccccc", source:"Email", category:"Performance", priority:"High",
+       summary:"/v1/chat p99 latency jumped from 1.2s to 7.8s in last 4h; status page green.",
+       draft_reply:"Confirmed — Azure east-US2 region is degraded upstream of us; their p99s match. We are failing over to west-US3 now. ETA ~15 min for green path. Will post RCA after the failover completes. Paging on-call: please hold non-critical deploys until cleared.",
+       status:"approved", original_feedback:"Production p99 latency on /v1/chat has spiked.\nOver the last 4 hours p99 latency went from 1.2s to 7.8s on /v1/chat/completions.\nThis is affecting our enterprise customers on the SOC2 tenant.\nStatus page shows green. Please investigate.", created_at: new Date(Date.now()-1000*60*60*4).toISOString()},
+      {id:"c5e9a004-4444-4444-8444-dddddddddddd", source:"Customer Survey", category:"UX", priority:"Low",
+       summary:"CSV export is missing header row; columns unlabeled.",
+       draft_reply:"Good catch — header row fell off when we migrated to the streaming exporter. Fix is one line; shipping in v2.4.1. Sorry for the friction.",
+       status:"pending_approval", original_feedback:"The 'export to CSV' button generates a file but it has no header row. Spent 20 minutes figuring out which column was which. Please add column headers.", created_at: new Date(Date.now()-1000*60*60*9).toISOString()},
+      {id:"c5e9a005-5555-4555-8555-eeeeeeeeeeee", source:"Sentry", category:"Bug", priority:"High",
+       summary:"~3% of OAuth callbacks 500 since 14:32 UTC deploy; rate-limiter implicated.",
+       draft_reply:"We found it — the rate-limiter is not being torn down on retry context, so the Redis pool leaks until exhaustion. Patch is in review (PR #4821); rolling back would lose the connection-pool fix from this deploy, so we are keeping it up and patching in place. ETA 30 min for the hotfix.",
+       status:"pending_approval", original_feedback:"OAuth callback returns 500 randomly — looks like ~3% of requests. Stack trace points to the new rate-limiter middleware. Started after the deploy at 14:32 UTC.", created_at: new Date(Date.now()-1000*60*60*14).toISOString()},
+      {id:"c5e9a006-6666-4666-8666-ffffffffffff", source:"Intercom", category:"Question", priority:"Medium",
+       summary:"Does vector store support Pinecone serverless, or only pod-based indexes?",
+       draft_reply:"Both, but with a caveat: serverless indexes hit a 10s cold-start on first query after ~5min idle. We auto-warm at p99 in production but DIY integrations should expect the first request to be slow. I will update the docs page to call this out.",
+       status:"needs_revision", original_feedback:"Hi! Quick question: does the vector store work with Pinecone serverless, or only pod-based indexes? The docs page does not say and the support bot could not answer.", created_at: new Date(Date.now()-1000*60*60*22).toISOString()},
+      {id:"c5e9a007-7777-4777-8777-aaaaaaaaaaab", source:"GitHub Issues", category:"Integration", priority:"Medium",
+       summary:"Public /v1/functions/run returns 401 even with full-scoped token (no admin).",
+       draft_reply:"Confirmed bug — our OAuth middleware checks for a scope that does not exist on v1 user tokens. The token you have is correct; the check is wrong. Patch going out today. Workaround: use the legacy /v0/functions endpoint in the meantime, which is unaffected.",
+       status:"pending_approval", original_feedback:"Tried to run the function through the public API and got 'unauthorized' even with a freshly minted token. Token has every scope except admin. Is admin scope required for /v1/functions/run?", created_at: new Date(Date.now()-1000*60*60*30).toISOString()},
+      {id:"c5e9a008-8888-4888-8888-bbbbbbbbbbcc", source:"Slack", category:"Bug", priority:"Medium",
+       summary:"iOS Safari: workflow approval modal is mispositioned; only bottom 30% visible.",
+       draft_reply:"Reproduced on iOS 17.4 — the sticky-offset calculation does not account for the dynamic viewport. We are shipping the platform-standard 100dvh fix in v2.4.2. In the meantime, long-press the modal and use the iOS page-down gesture to access the action buttons.",
+       status:"pending_approval", original_feedback:"On mobile Safari (iOS 17) the workflow 'Approve' modal is positioned off-screen. Can scroll the modal but seeing only the bottom 30%. Repro: open any assignment on iPhone 14 Pro.", created_at: new Date(Date.now()-1000*60*60*40).toISOString()},
+      {id:"c5e9a009-9999-4999-8999-cccccccccccd", source:"Twitter", category:"Feature Request", priority:"Medium",
+       summary:"EU-region Claude 3.5 Sonnet availability for compliance-restricted tenants.",
+       draft_reply:"On the roadmap for end of Q3. The delay is the data-residency audit on Anthropic's EU endpoint — they are in progress; we expect to pass by mid-September. Will post in #product-launches when we have a firm date.",
+       status:"pending_approval", original_feedback:"Pls add support for Anthropic Claude 3.5 Sonnet in the EU region. Our compliance team blocks US-only model providers and we are stuck on GPT-4.", created_at: new Date(Date.now()-1000*60*60*52).toISOString()},
+      {id:"c5e9a00a-aaaa-4aaa-8aaa-ddddddddddde", source:"Email", category:"Security", priority:"High",
+       summary:"SDK leaks bearer token to stdout when DEBUG=true — confirmed in egress logs.",
+       draft_reply:"Thank you for flagging this — we confirmed the leak and a fix is shipping in v2.4.1 (next 2 hours). Rotating any token that has been used with DEBUG=true since v2.3.0 is a strong recommendation; we will be emailing affected users separately. Credit coming your way.",
+       status:"pending_approval", original_feedback:"Heads up: your SDK sends plaintext logs of the bearer token when DEBUG=true is set. We caught it in our egress logs. Please redact.", created_at: new Date(Date.now()-1000*60*60*70).toISOString()},
+      {id:"c5e9a00b-bbbb-4bbb-8bbb-eeeeeeeeeeef", source:"Discord", category:"Documentation", priority:"Low",
+       summary:"Add an ESM example to the Node.js SDK quickstart; current example is CommonJS only.",
+       draft_reply:"Fair — adding ESM-first examples in the next doc refresh (this sprint). Will also note the migration tip for the import vs require boundary case, which trips people up. Tracking in DOCS-224.",
+       status:"pending_approval", original_feedback:"Reading the integration docs, the example for Node.js uses CommonJS but every modern Node project is ESM. Could you add an ESM example? Took me 30 min to translate.", created_at: new Date(Date.now()-1000*60*60*96).toISOString()},
+      {id:"c5e9a00c-cccc-4ccc-8ccc-fffffffffff0", source:"Linear", category:"UX", priority:"Medium",
+       summary:"Chained-agent failures do not surface which agent failed or its stack trace.",
+       draft_reply:"Agreed — the error propagation strips the agent context. The fix is to thread the agent_id + run_id through the orchestration layer. Tracking an error_chain field on the run record. Ship target: v2.5.",
+       status:"pending_approval", original_feedback:"When I chain three agents and the middle one fails, the whole run fails with no detail. The function log just says 'agent returned error' but no agent ID, no stack. Hard to debug.", created_at: new Date(Date.now()-1000*60*60*120).toISOString()},
+      {id:"c5e9a00d-dddd-4ddd-8ddd-aaaaaaaaaaaa", source:"Customer Survey", category:"Bug", priority:"Low",
+       summary:"Pricing page references a 'Starter' tier that has no signup path (or should be removed).",
+       draft_reply:"The Starter tier was deprecated when we merged plans in June; the pricing page never got updated. Will publish a redirect to Pro by end of week. Thanks for the catch.",
+       status:"approved", original_feedback:"Pricing page still lists the old 'Starter' tier but I cannot find a way to sign up for it. Either remove or fix the link.", created_at: new Date(Date.now()-1000*60*60*150).toISOString()},
+      {id:"c5e9a00e-eeee-4eee-8eee-bbbbbbbbbbbb", source:"Email", category:"Bug", priority:"High",
+       summary:"workflow run-history endpoint 504s for runs >30 days; blocks compliance audit.",
+       draft_reply:"Confirmed via local repro. The endpoint is querying a cold-storage partition without a properly warmed index. We have paged the data team; the index rebuild is in flight (ETA 4 hours). Will post when green. We are also adding a 30-day monitor on this endpoint to catch replay before customers do.",
+       status:"pending_approval", original_feedback:"Just deployed to staging and the workflow run-history endpoint returns 504 for any run older than 30 days. Older runs are critical for our compliance audit.", created_at: new Date(Date.now()-1000*60*60*200).toISOString()},
+    ];
+
+    window.__LEMMA_CONFIG__ = { podId: "demo", apiUrl: window.location.origin + "/__demo__", authUrl: "https://lemma.work" };
+
+    class FakeSDK {
+      constructor() { this.records = new FakeRecords(); this.datastore = new FakeDataStore(); this.auth = {}; }
+      async initialize() { return { status: "authenticated", user: { email: "ashmitamurugesan35@gmail.com" } }; }
+    }
+    class FakeRecords {
+      async list(table, opts) {
+        return { items: SAMPLE.slice().sort((a,b)=> (a.created_at<b.created_at?1:-1)), next_page_token: undefined };
+      }
+      async update(table, id, patch) {
+        const r = SAMPLE.find(x => x.id === id); if (r) Object.assign(r, patch);
+        return { id, ...patch };
+      }
+    }
+    class FakeDataStore {
+      watchChanges({ onChange }) {
+        return { close(){} };
+      }
+    }
+    window.__MOCK_LEMMA_CLIENT__ = new FakeSDK();
+    window.LemmaClient = { LemmaClient: FakeSDK };
+  })();
+  </script>
+  <!-- ──── Lemma SDK + boot ──── -->
+  <script>
+  (function () {
+    // Demo / preview mode: skip network SDK fetch when a mock was injected.
+    if (window.__MOCK_LEMMA_CLIENT__) {
+      const client = window.__MOCK_LEMMA_CLIENT__;
+      window.__client = client;
+      // Defer so the App script's initializeDashboard has been parsed.
+      const startMock = () => client.initialize().then(state => {
+        initializeDashboard(client, state?.user);
+      }).catch(err => {
+        console.error("mock boot failed", err);
+        renderFatal(err?.message || "Mock client failed to initialize.");
+      });
+      if (typeof initializeDashboard === "function") startMock();
+      else document.addEventListener("DOMContentLoaded", () => startMock());
+      return;
+    }
+    var cfg = window.__LEMMA_CONFIG__ || {};
+    var base = (cfg.apiUrl || window.location.origin).replace(/\/$/, "");
+    var s = document.createElement("script");
+    s.src = base + "/public/sdk/lemma-client.js";
+    s.onload = boot;
+    s.onerror = function () { renderFatal("Could not reach the Lemma SDK at " + s.src + ". Check the pod's API URL."); };
+    document.head.appendChild(s);
+
+    async function boot() {
+      try {
+        const client = new window.LemmaClient.LemmaClient();
+        const state = await client.initialize();
+        if (state?.status && state.status !== "authenticated") { client.auth.redirectToAuth(); return; }
+        window.__client = client;
+        initializeDashboard(client, state?.user);
+      } catch (err) {
+        console.error("boot failed", err);
+        renderFatal(err?.message || "Failed to initialize the Lemma SDK.");
+      }
+    }
+
+    function renderFatal(msg) {
+      var tb = document.getElementById("tbody");
+      if (!tb) return;
+      tb.innerHTML = '<tr><td colspan="9" style="padding:48px;text-align:center;color:var(--bad)"><strong>SDK error:</strong> ' + escapeHtml(msg) + '</td></tr>';
+    }
+  })();
+  </script>
+
+  <!-- ──── App ──── -->
+  <script>
+  // ──────────────────────────────────────────────────────────────────
+  // State
+  // ──────────────────────────────────────────────────────────────────
+  const state = {
+    rows: [],            // raw records
+    filtered: [],        // after search + filters + sort
+    search: "",
+    priority: "all",
+    status: "all",
+    sort: { field: "created_at", dir: "desc" },
+    selectedId: null,
+    stream: null,
+  };
+
+  // ──────────────────────────────────────────────────────────────────
+  // SDK helpers
+  // ──────────────────────────────────────────────────────────────────
+  const client = () => window.__client;
+  const TABLE = "organized_feedback";
+
+  async function fetchAll() {
+    // The SDK returns paged; pull enough (14 + headroom) lives comfortably
+    // in one shot, but the table impl notes pagination — load more if needed.
+    const all = [];
+    let pageToken = undefined;
+    while (true) {
+      const resp = await client().records.list(TABLE, { limit: 100, pageToken, sort: [{ field: "created_at", direction: "desc" }] });
+      const items = resp.items || resp.records || [];
+      all.push(...items);
+      if (!resp.next_page_token && !resp.has_more) break;
+      pageToken = resp.next_page_token || resp.page_token;
+      if (!pageToken) break;
+    }
+    return all;
+  }
+  async function updateRow(id, patch) {
+    return client().records.update(TABLE, id, patch);
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Formatting
+  // ──────────────────────────────────────────────────────────────────
+  const SOURCE_ICONS = {
+    "GitHub Issues": '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M12 .3a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.16c-3.34.72-4.04-1.42-4.04-1.42-.55-1.4-1.34-1.77-1.34-1.77-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.8 1.31 3.48 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.31 1.23a11.5 11.5 0 0 1 6.02 0c2.3-1.55 3.31-1.23 3.31-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.92 1.24 3.23 0 4.62-2.81 5.65-5.49 5.94.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .3z"/></svg>',
+    "Discord":       '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M20.32 4.37A19.79 19.79 0 0 0 16.56 3l-.32.7a17.6 17.6 0 0 0-8.48 0L7.44 3a19.79 19.79 0 0 0-3.76 1.37 20.05 20.05 0 0 0-3.42 13.34 19.94 19.94 0 0 0 6.07 3.07l1.27-1.76a13.05 13.05 0 0 1-2.07-.99c.17-.13.34-.27.5-.41a14.21 14.21 0 0 0 12.74 0c.16.14.33.28.5.41-.66.4-1.36.73-2.07.99l1.27 1.76a19.94 19.94 0 0 0 6.07-3.07 20.05 20.05 0 0 0-3.42-13.34zM8.84 14.85c-1.21 0-2.21-1.12-2.21-2.49 0-1.37 1-2.49 2.21-2.49 1.22 0 2.22 1.12 2.21 2.49 0 1.37-.99 2.49-2.21 2.49zm6.32 0c-1.21 0-2.21-1.12-2.21-2.49 0-1.37.99-2.49 2.21-2.49 1.22 0 2.22 1.12 2.21 2.49 0 1.37-.99 2.49-2.21 2.49z"/></svg>',
+    "Slack":         '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M5 14a2 2 0 1 1 0-4h2v2a2 2 0 0 1-2 2zm1 1h2v2a2 2 0 1 1-4 0v-1a1 1 0 0 1 1-1zm-1-7a2 2 0 0 1 2-2h1a1 1 0 0 1 1 1v2H7a2 2 0 0 1-2-2zm7 1a2 2 0 1 1 4 0v2h-2a2 2 0 0 1-2-2zm-1 1H9v-2a2 2 0 1 1 4 0v1a1 1 0 0 1-1 1zm1 7a2 2 0 0 1-2-2v-1a1 1 0 0 1 1-1h2v2a2 2 0 0 1-2 2zm2-3v-2h2a2 2 0 1 1 0 4h-1a1 1 0 0 1-1-1zm-3-3h-2V8a2 2 0 1 1 4 0v1a1 1 0 0 1-1 1z"/></svg>',
+    "Email":         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+    "Twitter":       '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+    "Sentry":        '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M13.91 2.505 21.785 16.4a1.265 1.265 0 0 1-.48 1.732l-6.06 3.519a1.281 1.281 0 0 1-1.74-.487l-3.323-6.213 5.022-3.486-1.747-3.282a.96.96 0 0 0-1.314-.401l-4.795 2.78-1.423-2.66a1.265 1.265 0 0 1 .48-1.732l4.86-2.821a1.28 1.28 0 0 1 1.645.466zm-9.84 13.97-1.61 2.99a1.252 1.252 0 0 0 .48 1.717l4.84 2.81a1.281 1.281 0 0 0 1.74-.485l1.555-2.901-5.022-3.487z"/></svg>',
+    "Intercom":      '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M5.34 14.7c-.18 0-.36-.04-.53-.13a4.43 4.43 0 0 1-2.32-2.49 4.42 4.42 0 0 1 0-3.34 4.43 4.43 0 0 1 2.32-2.49.94.94 0 0 1 1.27.42.94.94 0 0 1-.42 1.27 2.55 2.55 0 0 0-1.34 1.43 2.55 2.55 0 0 0 0 1.94c.26.62.76 1.13 1.34 1.43a.94.94 0 0 1 .42 1.27c-.17.34-.51.53-.86.53zm12.85 0c-.18 0-.36-.04-.53-.13a4.43 4.43 0 0 1-2.32-2.49 4.42 4.42 0 0 1 0-3.34 4.43 4.43 0 0 1 2.32-2.49.94.94 0 0 1 1.27.42.94.94 0 0 1-.42 1.27 2.55 2.55 0 0 0-1.34 1.43 2.55 2.55 0 0 0 0 1.94c.26.62.76 1.13 1.34 1.43a.94.94 0 0 1 .42 1.27c-.17.34-.51.53-.86.53zm-1.7 4.46a8.43 8.43 0 0 1-5.49 2.04 8.43 8.43 0 0 1-5.49-2.04.94.94 0 1 1 1.22-1.43 6.55 6.55 0 0 0 4.27 1.58c1.54 0 3.02-.55 4.27-1.58a.94.94 0 1 1 1.22 1.43zM12 0a8.55 8.55 0 0 1 8.55 8.55v2.27c0 2.46-1.99 4.46-4.46 4.46h-.75a.94.94 0 0 1-.94-.94V8.05a.94.94 0 0 1 .94-.94h.75c.92 0 1.66-.74 1.66-1.66V6.6c0-3.18-2.56-5.75-5.75-5.75S5.55 3.42 5.55 6.6v-.15c0 .92.74 1.66 1.66 1.66h.75a.94.94 0 0 1 .94.94v6.29a.94.94 0 0 1-.94.94h-.75A4.46 4.46 0 0 1 2.75 10.82V8.55A8.55 8.55 0 0 1 11.3 0h.7z"/></svg>',
+    "Linear":        '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M3.13 14.32 9.7 7.74a3.42 3.42 0 0 1 4.84 0l3.34 3.33a3.42 3.42 0 0 1 0 4.85l-2.41 2.41a3.42 3.42 0 0 1-4.85 0l-3.34-3.34a3.42 3.42 0 0 1 0-4.85l4.27-4.27a3.42 3.42 0 0 1 4.85 0l3.34 3.33"/></svg>',
+    "Customer Survey": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>',
+  };
+
+  function fmtRelative(iso) {
+    if (!iso) return "—";
+    const t = new Date(iso).getTime();
+    const diff = Date.now() - t;
+    const s = Math.round(diff / 1000);
+    if (s < 60)   return s + "s ago";
+    const m = Math.round(s / 60);
+    if (m < 60)   return m + "m ago";
+    const h = Math.round(m / 60);
+    if (h < 24)   return h + "h ago";
+    const d = Math.round(h / 24);
+    if (d < 30)   return d + "d ago";
+    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+  function fmtAbsTime(iso) {
+    if (!iso) return "";
+    return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+  function shortId(id) { return id ? id.split("-")[0] : "—"; }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Filtering / sorting
+  // ──────────────────────────────────────────────────────────────────
+  function refilter() {
+    const q = state.search.trim().toLowerCase();
+    const prio = state.priority;
+    const stat = state.status;
+    state.filtered = state.rows.filter(r => {
+      if (prio !== "all" && r.priority !== prio) return false;
+      if (stat !== "all" && r.status !== stat)   return false;
+      if (q) {
+        const blob = [r.summary, r.source, r.original_feedback, r.draft_reply, r.category].join(" ").toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+    const { field, dir } = state.sort;
+    const sign = dir === "asc" ? 1 : -1;
+    state.filtered.sort((a, b) => {
+      const va = a[field] ?? "";
+      const vb = b[field] ?? "";
+      if (va < vb) return -1 * sign;
+      if (va > vb) return  1 * sign;
+      return 0;
+    });
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Rendering
+  // ──────────────────────────────────────────────────────────────────
+  function render() {
+    refilter();
+    renderStats();
+    renderTable();
+    renderToolbarMeta();
+  }
+
+  function renderStats() {
+    const total      = state.rows.length;
+    const high       = state.rows.filter(r => r.priority === "High").length;
+    const med        = state.rows.filter(r => r.priority === "Medium").length;
+    const low        = state.rows.filter(r => r.priority === "Low").length;
+    const pending    = state.rows.filter(r => r.status === "pending_approval").length;
+    const approved   = state.rows.filter(r => r.status === "approved").length;
+
+    const html = `
+      <div class="stat"><div class="l">In queue</div><div class="v">${total}<span class="delta">items</span></div><div class="sub">Across ${new Set(state.rows.map(r => r.source)).size} sources</div></div>
+      <div class="stat"><div class="l">High priority</div><div class="v">${high}<span class="delta">p1</span></div><div class="sub">Requires same-day action</div></div>
+      <div class="stat"><div class="l">Medium</div><div class="v">${med}<span class="delta">p2</span></div><div class="sub">This sprint</div></div>
+      <div class="stat"><div class="l">Low</div><div class="v">${low}<span class="delta">p3</span></div><div class="sub">Backlog</div></div>
+      <div class="stat"><div class="l">Pending review</div><div class="v">${pending}<span class="delta">⏳</span></div><div class="sub">Awaiting approval</div></div>
+      <div class="stat"><div class="l">Approved</div><div class="v">${approved}<span class="delta">✓</span></div><div class="sub">Last 24h</div></div>
+    `;
+    document.getElementById("statStrip").innerHTML = html;
+
+    document.getElementById("pcAll").textContent  = total;
+    document.getElementById("pcHigh").textContent = high;
+    document.getElementById("pcMed").textContent  = med;
+    document.getElementById("pcLow").textContent  = low;
+  }
+
+  function renderToolbarMeta() {
+    const n = state.filtered.length;
+    const total = state.rows.length;
+    document.getElementById("resultCount").innerHTML =
+      `<strong>${n}</strong> of ${total} items · sorted by ${state.sort.field === "created_at" ? "newest" : state.sort.field}`;
+  }
+
+  function renderTable() {
+    const tb = document.getElementById("tbody");
+    const empty = document.getElementById("empty");
+    if (state.filtered.length === 0) {
+      tb.innerHTML = "";
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    tb.innerHTML = state.filtered.map(r => rowHtml(r)).join("");
+    // Wire per-row actions
+    state.filtered.forEach(r => {
+      const btn = document.getElementById("ab-" + cssId(r.id));
+      if (btn) btn.addEventListener("click", e => { e.stopPropagation(); approve(r.id); });
+    });
+  }
+
+  function cssId(id) { return String(id).replace(/[^a-zA-Z0-9_-]/g, "_"); }
+
+  function rowHtml(r) {
+    const approved = (r.status === "approved");
+    return `
+      <tr class="row ${state.selectedId === r.id ? "is-selected" : ""}" data-id="${escapeHtml(r.id)}">
+        <td class="cell cell-id"><span class="mono">${shortId(r.id)}…</span></td>
+        <td class="cell cell-src"><span class="src">${SOURCE_ICONS[r.source] || SOURCE_ICONS["Email"]}<span class="name">${escapeHtml(r.source)}</span></span></td>
+        <td class="cell cell-cat"><span class="cat cat-${cssCat(r.category)}">${escapeHtml(r.category)}</span></td>
+        <td class="cell cell-prio"><span class="prio prio-${escapeHtml(r.priority)}"><span class="pdot"></span>${escapeHtml(r.priority)}</span></td>
+        <td class="cell"><div class="summary">${escapeHtml(r.summary)}</div></td>
+        <td class="cell cell-stat"><span class="status status-${escapeHtml(r.status || "pending_approval")}"><span class="sdot"></span>${statusLabel(r.status)}</span></td>
+        <td class="cell cell-time" title="${fmtAbsTime(r.created_at)}"><span class="mono">${fmtRelative(r.created_at)}</span></td>
+        <td class="cell cell-actions">
+          <button class="approve-btn ${approved ? "is-approved" : ""}" id="ab-${cssId(r.id)}" aria-label="${approved ? "Approved" : "Approve"}">
+            ${approved
+              ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Approved'
+              : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Approve'}
+          </button>
+          <button class="arrow-btn" data-id="${escapeHtml(r.id)}" aria-label="Open details" title="Open details">
+            <svg class="arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </td>
+      </tr>
+    `;
+  }
+  function cssCat(c) {
+    // Escape spaces and quotes for CSS class use
+    return String(c).replace(/ /g, "_").replace(/[^a-zA-Z0-9_-]/g, "");
+  }
+  function statusLabel(s) {
+    if (!s || s === "pending_approval") return "Pending";
+    if (s === "approved")               return "Approved";
+    if (s === "needs_revision")         return "Needs revision";
+    if (s === "rejected")               return "Rejected";
+    return s;
+  }
+
+  function renderSkeleton() {
+    const sk = document.getElementById("skeleton");
+    const tb = document.getElementById("skTbody");
+    sk.hidden = false;
+    const row = () => '<tr class="skeleton-row"><td colspan="9"><div class="sk" style="width:30%"></div></td></tr>';
+    tb.innerHTML = Array(6).fill(0).map(row).join("");
+    document.getElementById("empty").hidden = true;
+  }
+  function hideSkeleton() {
+    document.getElementById("skeleton").hidden = true;
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Actions
+  // ──────────────────────────────────────────────────────────────────
+  async function approve(id) {
+    const rowEl = document.querySelector('tr.row[data-id="' + cssEscape(id) + '"]');
+    if (rowEl) rowEl.classList.add("is-busy");
+    // optimistic
+    mutateLocal(id, { status: "approved" });
+    try {
+      await updateRow(id, { status: "approved" });
+      toast("Approved · reply queued for send");
+    } catch (err) {
+      // revert
+      mutateLocal(id, { status: "pending_approval" });
+      toast("Could not approve — " + (err?.message || "unknown error"));
+      console.error(err);
+    } finally {
+      if (rowEl) rowEl.classList.remove("is-busy");
+      render();
+      openDrawer(state.selectedId);
+    }
+  }
+
+  async function reject(id) {
+    const rowEl = document.querySelector('tr.row[data-id="' + cssEscape(id) + '"]');
+    if (rowEl) rowEl.classList.add("is-busy");
+    mutateLocal(id, { status: "rejected" });
+    try {
+      await updateRow(id, { status: "rejected" });
+      toast("Marked as rejected");
+    } catch (err) {
+      mutateLocal(id, { status: state.rows.find(r => r.id === id)?.status ?? "pending_approval" });
+      toast("Could not update — " + (err?.message || "unknown error"));
+      console.error(err);
+    } finally {
+      if (rowEl) rowEl.classList.remove("is-busy");
+      render();
+      closeDrawer();
+    }
+  }
+
+  async function approveFromDrawer() {
+    if (!state.selectedId) return;
+    await approve(state.selectedId);
+  }
+  async function rejectFromDrawer() {
+    if (!state.selectedId) return;
+    await reject(state.selectedId);
+  }
+
+  function mutateLocal(id, patch) {
+    const i = state.rows.findIndex(r => r.id === id);
+    if (i >= 0) state.rows[i] = { ...state.rows[i], ...patch };
+  }
+  function cssEscape(s) { return String(s).replace(/(["\\\\])/g, "\\$1"); }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Drawer
+  // ──────────────────────────────────────────────────────────────────
+  function openDrawer(id) {
+    const r = state.rows.find(x => x.id === id);
+    if (!r) return;
+    state.selectedId = id;
+    document.querySelectorAll("tr.row").forEach(tr => tr.classList.toggle("is-selected", tr.dataset.id === id));
+    const host = document.getElementById("drawerHost");
+    host.classList.add("is-open");
+    document.getElementById("drId").textContent    = shortId(r.id) + " · " + (r.id || "");
+    document.getElementById("drTitle").textContent = r.source + " · " + r.category;
+    document.getElementById("drMeta").innerHTML = `
+      <span class="prio prio-${escapeHtml(r.priority)}"><span class="pdot"></span>${escapeHtml(r.priority)}</span>
+      <span class="status status-${escapeHtml(r.status || "pending_approval")}"><span class="sdot"></span>${statusLabel(r.status)}</span>
+      <span class="cat cat-${cssCat(r.category)}">${escapeHtml(r.category)}</span>
+      <span class="mono" title="${fmtAbsTime(r.created_at)}">${fmtRelative(r.created_at)}</span>
+    `;
+    document.getElementById("drBody").innerHTML = `
+      <div class="drawer-section">
+        <div class="h">Summary</div>
+        <div class="feedback-block" style="white-space:normal">${escapeHtml(r.summary)}</div>
+      </div>
+      <div class="drawer-section">
+        <div class="h">Original feedback</div>
+        <div class="feedback-block">${escapeHtml(r.original_feedback)}</div>
+      </div>
+      <div class="drawer-section">
+        <div class="h">Draft reply by triage_bot</div>
+        <div class="draft-reply" id="drDraft">
+          <span class="label">Draft</span>
+          <div id="drDraftText">${escapeHtml(r.draft_reply || "(no draft)")}</div>
+        </div>
+      </div>
+    `;
+    document.getElementById("drFooterMeta").textContent = approved ? "Already approved" : "Will update status to approved";
+    const approved = r.status === "approved";
+    document.getElementById("drApprove").disabled = approved;
+    document.getElementById("drApprove").innerHTML = approved
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Approved'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Approve & send';
+  }
+  function closeDrawer() {
+    state.selectedId = null;
+    document.getElementById("drawerHost").classList.remove("is-open");
+    document.querySelectorAll("tr.row").forEach(tr => tr.classList.remove("is-selected"));
+  }
+
+  // Edit reply
+  function editReply() {
+    const el = document.getElementById("drDraft");
+    if (!el) return;
+    const id = state.selectedId;
+    const r = state.rows.find(x => x.id === id);
+    if (!r) return;
+    el.classList.add("editing");
+    el.innerHTML = `
+      <span class="label">Editing draft</span>
+      <textarea id="drDraftArea">${escapeHtml(r.draft_reply || "")}</textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-ghost" id="drCancelEdit">Cancel</button>
+        <button class="btn btn-primary" id="drSaveEdit">Save draft</button>
+      </div>
+    `;
+    document.getElementById("drCancelEdit").addEventListener("click", () => { el.classList.remove("editing"); openDrawer(id); });
+    document.getElementById("drSaveEdit").addEventListener("click", async () => {
+      const v = document.getElementById("drDraftArea").value;
+      el.classList.remove("editing");
+      try {
+        await updateRow(id, { draft_reply: v });
+        mutateLocal(id, { draft_reply: v });
+        toast("Draft saved");
+        openDrawer(id);
+      } catch (err) {
+        toast("Could not save draft — " + (err?.message || "unknown"));
+        el.classList.add("editing");
+      }
+    });
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Live updates (server-side) — merge in place, don't poll
+  // ──────────────────────────────────────────────────────────────────
+  function startWatching() {
+    try {
+      const handle = client().datastore.watchChanges({
+        table: TABLE,
+        onChange: (delta) => {
+          applyDelta(delta);
+          render();
+          if (state.selectedId) openDrawer(state.selectedId);
+        },
+      });
+      state.stream = handle;
+      document.getElementById("livePill").hidden = false;
+      // stop on unload
+      window.addEventListener("beforeunload", () => { try { handle.close(); } catch {} });
+    } catch (err) {
+      console.warn("watchChanges unavailable; falling back to refetch", err);
+    }
+  }
+  function applyDelta(d) {
+    const idx = state.rows.findIndex(r => r.id === d.record_id);
+    if (d.operation === "delete") {
+      if (idx >= 0) state.rows.splice(idx, 1);
+      return;
+    }
+    if (idx >= 0) {
+      // merge payload fields over the existing record
+      state.rows[idx] = { ...state.rows[idx], ...(d.payload || {}), id: d.record_id };
+    } else if (d.operation === "create" || d.operation === "insert") {
+      state.rows.push({ id: d.record_id, ...(d.payload || {}) });
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Toasts
+  // ──────────────────────────────────────────────────────────────────
+  function toast(text) {
+    const host = document.getElementById("toastHost");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.innerHTML = `<span class="check"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span>${escapeHtml(text)}</span>`;
+    host.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; el.style.transform = "translateY(6px)"; el.style.transition = "all .2s"; }, 2200);
+    setTimeout(() => { el.remove(); }, 2700);
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Wire-up
+  // ──────────────────────────────────────────────────────────────────
+  function initializeDashboard(client, user) {
+    if (user?.email) document.getElementById("userEmail").textContent = "Signed in as " + user.email;
+
+    // Theme toggle (persisted)
+    const themeBtn = document.getElementById("themeBtn");
+    const saved = localStorage.getItem("triage-theme");
+    if (saved === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    themeBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      const next = cur === "dark" ? "light" : "dark";
+      if (next === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      else document.documentElement.removeAttribute("data-theme");
+      localStorage.setItem("triage-theme", next);
+    });
+
+    // Search
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      render();
+    });
+
+    // Filter chips
+    document.getElementById("priorityChips").addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      document.querySelectorAll("#priorityChips .chip").forEach(c => c.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      state.priority = btn.dataset.priority;
+      render();
+    });
+    document.getElementById("statusChips").addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      document.querySelectorAll("#statusChips .chip").forEach(c => c.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      state.status = btn.dataset.status;
+      render();
+    });
+
+    // Sortable headers
+    document.querySelectorAll("th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const field = th.dataset.sort;
+        if (state.sort.field === field) {
+          state.sort.dir = state.sort.dir === "desc" ? "asc" : "desc";
+        } else {
+          state.sort.field = field;
+          state.sort.dir = field === "created_at" ? "desc" : "asc";
+        }
+        document.querySelectorAll("th.sortable").forEach(t => t.classList.remove("sorted"));
+        th.classList.add("sorted");
+        const arr = th.querySelector(".arr");
+        if (arr) arr.textContent = state.sort.dir === "desc" ? "↓" : "↑";
+        render();
+      });
+    });
+
+    // Row click → drawer
+    document.getElementById("tbody").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr.row");
+      if (!tr) return;
+      openDrawer(tr.dataset.id);
+    });
+
+    // Drawer close
+    document.getElementById("drClose").addEventListener("click", closeDrawer);
+    document.getElementById("drawerScrim").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+    document.getElementById("drApprove").addEventListener("click", approveFromDrawer);
+    document.getElementById("drReject").addEventListener("click", rejectFromDrawer);
+    document.getElementById("drEdit").addEventListener("click", editReply);
+
+    // Initial load
+    renderSkeleton();
+    fetchAll()
+      .then(rows => {
+        state.rows = rows;
+        hideSkeleton();
+        render();
+        startWatching();
+        // Demo auto-actions (?openId, ?action=approve).
+        const _qp = new URLSearchParams(window.location.search);
+        const _oid = _qp.get("openId");
+        if (_oid) setTimeout(() => openDrawer(_oid), 200);
+        if (_qp.get("action") === "approve" && _oid) setTimeout(() => approve(_oid), 900);
+      })
+      .catch(err => {
+        console.error(err);
+        hideSkeleton();
+        renderFatal("Could not load feedback · " + (err?.message || ""));
+      });
+  }
+
+  function renderFatal(msg) {
+    document.getElementById("tbody").innerHTML =
+      '<tr><td colspan="9" style="padding:60px;text-align:center;color:var(--bad)"><strong>⚠ Error</strong><br/><br/>' + escapeHtml(msg) + '<br/><br/><span style="color:var(--muted);font-size:12px">Check the browser console for details.</span></td></tr>';
+  }
+  </script>
+</body>
+</html>
